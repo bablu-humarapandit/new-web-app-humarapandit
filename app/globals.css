@@ -1,26 +1,128 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-hanken: var(--font-hanken), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --color-void: #000;
+  --color-ink-900: #0a0302;
+  --color-ink-800: #1a0000;
+  --color-ink-600: #370000;
+  --color-ember-500: #c11802;
+  --color-orange-700: #c2470a;
+  --color-orange-600: #e85f0a;
+  --color-orange-500: #f26a12;
+  --color-orange-400: #ff7a12;
+  --color-amber-400: #ff9a3c;
+  --color-amber-300: #ffb643;
+  --color-amber-200: #ffc870;
+  --color-text-primary: #fff;
+  --color-text-secondary: rgba(255, 255, 255, 0.62);
+  --color-text-tertiary: rgba(255, 255, 255, 0.4);
+  --color-on-orange: #2a0d00;
+
+  --animate-fade-in: fade-in 0.38s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  --animate-slide-up: slide-up 0.9s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  --animate-hair: hair 1.1s cubic-bezier(0.22, 0.61, 0.36, 1) 0.32s both;
+  --animate-pulse-slow: pulse-slow 2.6s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  --animate-orb-float: orb-float 4.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  --animate-orb-glow: orb-glow 4.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  --animate-orb-spec: orb-spec 4.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  --animate-planet-orbit: planet-orbit 6s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  --animate-planet-shadow: planet-shadow 6s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  --animate-spin-slow: spin 14s linear infinite;
+  --animate-spin-medium: spin 9s linear infinite;
+  --animate-spin-fast: spin 7s linear infinite;
+  --animate-mic-breathe: mic-breathe 4.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+  --animate-chip: chip 0.42s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  --animate-typing: typing 1.2s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hair {
+  from { opacity: 0; transform: scaleX(0.2); }
+  to { opacity: 1; transform: scaleX(1); }
+}
+
+@keyframes pulse-slow {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.85; }
+}
+
+@keyframes orb-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-10px) scale(1.03); }
+}
+
+@keyframes orb-glow {
+  0%, 100% { opacity: 0.85; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+@keyframes orb-spec {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(6px, 5px); }
+}
+
+@keyframes planet-orbit {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(7px, -9px); }
+  50% { transform: translate(0, -14px); }
+  75% { transform: translate(-7px, -9px); }
+  100% { transform: translate(0, 0); }
+}
+
+@keyframes planet-shadow {
+  0%, 100% { opacity: 0.5; transform: translateX(-50%) scale(1); }
+  50% { opacity: 0.28; transform: translateX(-50%) scale(0.8); }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes mic-breathe {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(255, 150, 70, 0.3), 0 10px 40px rgba(242, 101, 30, 0.5), 0 0 70px rgba(242, 101, 30, 0.4); }
+  50% { box-shadow: 0 0 0 1px rgba(255, 150, 70, 0.45), 0 12px 50px rgba(242, 101, 30, 0.7), 0 0 110px rgba(242, 101, 30, 0.6); }
+}
+
+@keyframes chip {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes typing {
+  0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-void);
+  color: var(--color-text-primary);
+}
+
+.hp-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.hp-scroll {
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+  }
 }
