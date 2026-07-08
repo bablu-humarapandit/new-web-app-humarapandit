@@ -104,6 +104,11 @@
   30% { opacity: 1; transform: translateY(-3px); }
 }
 
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -111,6 +116,30 @@
 body {
   background: var(--color-void);
   color: var(--color-text-primary);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-ink-800);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-orange-600);
+  border-radius: 999px;
+  transition: background 0.2s;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-orange-400);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-orange-600) var(--color-ink-800);
 }
 
 .hp-scroll::-webkit-scrollbar {

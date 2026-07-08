@@ -6,12 +6,14 @@ import { Avatar, ChatBubble, MicButton, TypingIndicator } from '@/components/pri
 import { Icon } from '@/components/icons';
 import { ContentBlock } from '@/components/content-block';
 import type { ContentBlockData } from '@/lib/api';
-import { sendChat } from '@/lib/api';
+import type { ChatMessage } from '@/lib/types';
+import Link from 'next/link';
+import { User, Coins, History } from 'lucide-react';
+import { useSocketChat } from '@/lib/hooks/use-socket-chat';
 
 const FONT = 'var(--font-hanken), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 const EASE = [0.22, 0.61, 0.36, 1] as const;
 
-/* ---------- constants for inline gradients used in send button ---------- */
 const GRAD_ACCENT = 'radial-gradient(120% 120% at 32% 24%, #ffb643 0%, #f26a12 52%, #c2470a 100%)';
 const GLOW_ACTIVE = '0 0 0 1px rgba(255,150,70,.25), 0 8px 28px rgba(242,101,30,.45), 0 0 60px rgba(242,101,30,.35)';
 
@@ -20,6 +22,8 @@ interface Message {
   text: string;
   blocks?: ContentBlockData[];
   followups?: string[];
+  deeperLayer?: string;
+  closingHook?: string;
 }
 
 interface ChatScreenProps {
@@ -28,10 +32,13 @@ interface ChatScreenProps {
   chart?: { chart_id: string } | null;
   userId?: string | null;
   onClose: () => void;
+  initialMessages?: { from: 'user' | 'agent'; text: string }[];
 }
 
-export function ChatScreen({ opening, chips = [], chart, userId, onClose }: ChatScreenProps) {
-  const [msgs, setMsgs] = useState<Message[]>([]);
+export function ChatScreen({ opening, chips = [], chart, userId, onClose, initialMessages }: ChatScreenProps) {
+  const [msgs, setMsgs] = useState<Message[]>(
+    () => (initialMessages || []).map((m) => ({ from: m.from, text: m.text }))
+  );
   const [chipRow, setChipRow] = useState<string[]>(chips);
   const [busy, setBusy] = useState(false);
   const [paywall, setPaywall] = useState(false);
@@ -40,64 +47,98 @@ export function ChatScreen({ opening, chips = [], chart, userId, onClose }: Chat
   const msgsRef = useRef<Message[]>(msgs);
   msgsRef.current = msgs;
 
+  const { streamingText, isStreaming, sendMessage, cancelStream } = useSocketChat({
+    chartData: chart ? { chart_id: chart.chart_id } : {},
+  });
+
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [msgs, busy]);
+  }, [msgs, streamingText, busy]);
 
   const handleSend = useCallback(
-    async (text: string) => {
-      if (!text || busy) return;
+    (text: string) => {
+      if (!text || busy || isStreaming) return;
       setInput('');
       setChipRow([]);
       setBusy(true);
+      setPaywall(false);
 
-      const currentMsgs = msgsRef.current;
       setMsgs((m) => [...m, { from: 'user', text }]);
 
-      try {
-        const d = await sendChat({
-          user_id: userId ?? null,
-          chart_id: chart?.chart_id ?? '',
-          message: text,
-          session_history: currentMsgs.map((m) => ({
-            role: m.from === 'user' ? 'user' as const : 'zodex' as const,
-            message: m.text,
-          })),
-        });
+      const currentMsgs = msgsRef.current;
+      const chatMessages = currentMsgs.map((m) => ({
+        role: m.from === 'user' ? 'user' as const : 'assistant' as const,
+        content: m.text,
+      }));
 
-        if (d.paywall_triggered) {
-          setPaywall(true);
+      sendMessage(
+        chatMessages,
+        (response) => {
+          const msg: Message = { from: 'agent', text: response.text };
+          if (response.blocks?.length) msg.blocks = response.blocks;
+          if (response.followups?.length) msg.followups = response.followups;
+          if (response.deeperLayer) msg.deeperLayer = response.deeperLayer;
+          if (response.closingHook) msg.closingHook = response.closingHook;
+          setMsgs((prev) => [...prev, msg]);
           setBusy(false);
-          return;
+        },
+        (err) => {
+          if (err?.toLowerCase?.()?.includes?.('credit') || err?.toLowerCase?.()?.includes?.('insufficient')) {
+            setPaywall(true);
+          } else {
+            setMsgs((m) => [
+              ...m,
+              { from: 'agent', text: err || 'Connection lost. Try again.' },
+            ]);
+          }
+          setBusy(false);
         }
-
-        setMsgs((m) => [
-          ...m,
-          {
-            from: 'agent',
-            text: [d.answer, d.deeper_layer, d.closing_hook].filter(Boolean).join('\n\n'),
-            blocks: d.content_blocks || [],
-            followups: d.follow_up_questions || [],
-          },
-        ]);
-
-        if (d.domain_chips?.length) setChipRow(d.domain_chips);
-      } catch {
-        setMsgs((m) => [
-          ...m,
-          { from: 'agent', text: 'The connection to your chart dropped. Try again in a moment.' },
-        ]);
-      }
-
-      setBusy(false);
+      );
     },
-    [busy, chart, userId]
+    [busy, isStreaming, sendMessage]
   );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     handleSend(input.trim());
+  };
+
+  const showStreaming = isStreaming || (streamingText && busy);
+
+  const renderAgentText = (text: string, deeperLayer?: string, closingHook?: string) => {
+    const paragraphs = text.split('\n\n');
+    const parts: React.ReactNode[] = paragraphs.map((p, j) => (
+      <div key={`p-${j}`} style={{ marginTop: j ? 8 : 0 }}>
+        {p}
+      </div>
+    ));
+
+    if (deeperLayer) {
+      parts.push(
+        <div
+          key="deeper"
+          style={{ marginTop: 12, padding: '10px 12px', borderRadius: 10, background: 'rgba(255,182,67,.08)', border: '1px solid rgba(255,182,67,.2)' }}
+        >
+          <div style={{ font: `600 11px ${FONT}`, color: '#ffb643', marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Deeper insight
+          </div>
+          <div style={{ font: `400 14px ${FONT}`, color: 'rgba(255,255,255,.85)', fontStyle: 'italic' }}>
+            {deeperLayer}
+          </div>
+        </div>
+      );
+    }
+
+    if (closingHook) {
+      parts.push(
+        <div key="hook" style={{ marginTop: 12, font: `500 13px ${FONT}`, color: '#ffb643' }}>
+          {closingHook}
+        </div>
+      );
+    }
+
+    return parts;
   };
 
   return (
@@ -112,23 +153,90 @@ export function ChatScreen({ opening, chips = [], chart, userId, onClose }: Chat
           'radial-gradient(150% 26% at 50% 5%, #f0862f 0%, #e05e10 30%, #b53308 46%, #3a0f04 66%, transparent 84%), #030101',
       }}
     >
-      {/* header close button */}
-      <div style={{ padding: '12px 0 4px', display: 'flex', justifyContent: 'center', flexShrink: 0 }}>
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex items-center gap-2 h-10 px-4 rounded-full cursor-pointer whitespace-nowrap"
-          style={{
-            font: `500 16px/1 ${FONT}`,
-            color: 'rgba(255,255,255,.92)',
-            backdropFilter: 'blur(18px)',
-            background: 'rgba(120,15,2,.5)',
-            border: '1px solid rgba(255,120,60,.28)',
-          }}
-        >
-          <Icon name="close" size={18} />
-          <span>Close chat</span>
-        </button>
+      {/* header */}
+      <div style={{ padding: '12px 12px 4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
+        <div style={{ display: 'flex', gap: 6 }}>
+          <Link
+            href="/profile"
+            className="inline-flex items-center justify-center"
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: '50%',
+              backdropFilter: 'blur(18px)',
+              background: 'rgba(120,15,2,.5)',
+              border: '1px solid rgba(255,120,60,.28)',
+              color: 'rgba(255,255,255,.7)',
+            }}
+          >
+            <User size={16} />
+          </Link>
+          <Link
+            href="/credits"
+            className="inline-flex items-center justify-center"
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: '50%',
+              backdropFilter: 'blur(18px)',
+              background: 'rgba(120,15,2,.5)',
+              border: '1px solid rgba(255,120,60,.28)',
+              color: 'rgba(255,255,255,.7)',
+            }}
+          >
+            <Coins size={16} />
+          </Link>
+          <Link
+            href="/chat/history"
+            className="inline-flex items-center justify-center"
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: '50%',
+              backdropFilter: 'blur(18px)',
+              background: 'rgba(120,15,2,.5)',
+              border: '1px solid rgba(255,120,60,.28)',
+              color: 'rgba(255,255,255,.7)',
+            }}
+          >
+            <History size={16} />
+          </Link>
+        </div>
+
+        <div style={{ display: 'flex', gap: 6 }}>
+          {showStreaming && (
+            <button
+              type="button"
+              onClick={cancelStream}
+              className="inline-flex items-center gap-2 h-10 px-4 rounded-full cursor-pointer whitespace-nowrap"
+              style={{
+                font: `500 13px/1 ${FONT}`,
+                color: 'rgba(255,255,255,.8)',
+                backdropFilter: 'blur(18px)',
+                background: 'rgba(120,15,2,.5)',
+                border: '1px solid rgba(255,80,60,.3)',
+              }}
+            >
+              <Icon name="close" size={14} />
+              <span>Stop</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-full cursor-pointer whitespace-nowrap"
+            style={{
+              font: `500 14px/1 ${FONT}`,
+              color: 'rgba(255,255,255,.92)',
+              backdropFilter: 'blur(18px)',
+              background: 'rgba(120,15,2,.5)',
+              border: '1px solid rgba(255,120,60,.28)',
+            }}
+          >
+            <Icon name="close" size={16} />
+            <span>Close</span>
+          </button>
+        </div>
       </div>
 
       {/* messages area */}
@@ -137,17 +245,19 @@ export function ChatScreen({ opening, chips = [], chart, userId, onClose }: Chat
         className="hp-scroll flex-1 overflow-y-auto"
         style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px 20px 12px' }}
       >
-        {/* opening message */}
-        <div
-          style={{ display: 'flex', gap: 9, alignItems: 'flex-start', alignSelf: 'flex-start', maxWidth: '90%' }}
-        >
-          <Avatar size={22} style={{ marginTop: 4 }} />
-          <ChatBubble from="agent">{opening}</ChatBubble>
-        </div>
+        {/* opening message (only shown when no restored messages) */}
+        {msgs.length === 0 && (
+          <div
+            style={{ display: 'flex', gap: 9, alignItems: 'flex-start', alignSelf: 'flex-start', maxWidth: '90%' }}
+          >
+            <Avatar size={22} style={{ marginTop: 4 }} />
+            <ChatBubble from="agent">{opening}</ChatBubble>
+          </div>
+        )}
 
-        {/* initial chips */}
+        {/* initial chips (only shown when no restored messages) */}
         <AnimatePresence>
-          {chipRow.length > 0 && (
+          {chipRow.length > 0 && msgs.length === 0 && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
@@ -194,32 +304,16 @@ export function ChatScreen({ opening, chips = [], chart, userId, onClose }: Chat
                 <Avatar size={22} style={{ marginTop: 4 }} />
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   <ChatBubble from="agent">
-                    {m.text.split('\n\n').map((p, j) => (
-                      <div
-                        key={j}
-                        style={{
-                          marginTop: j ? 8 : 0,
-                          color: j === 2 ? '#ffb643' : undefined,
-                          fontStyle: j === 2 ? 'italic' : 'normal',
-                        }}
-                      >
-                        {p}
-                      </div>
-                    ))}
+                    {renderAgentText(m.text, m.deeperLayer, m.closingHook)}
                   </ChatBubble>
 
                   {(m.blocks || []).map((b, j) => (
-                    <ContentBlock key={j} block={b} />
+                    <ContentBlock key={`block-${j}`} block={b} />
                   ))}
 
                   {(m.followups?.length ?? 0) > 0 && (
                     <div
-                      style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: 6,
-                        marginTop: 8,
-                      }}
+                      style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}
                     >
                       {m.followups!.map((q, j) => (
                         <span
@@ -245,8 +339,19 @@ export function ChatScreen({ opening, chips = [], chart, userId, onClose }: Chat
           )}
         </AnimatePresence>
 
-        {/* typing indicator */}
-        {busy && (
+        {/* streaming message */}
+        {showStreaming && streamingText && (
+          <div style={{ display: 'flex', gap: 9, alignItems: 'flex-start', alignSelf: 'flex-start', maxWidth: '90%' }}>
+            <Avatar size={22} style={{ marginTop: 4 }} />
+            <ChatBubble from="agent">
+              <span style={{ whiteSpace: 'pre-wrap' }}>{streamingText}</span>
+              <span className="inline-block w-1.5 h-4 ml-0.5 align-middle" style={{ background: '#ffb643', animation: 'blink 1s step-end infinite' }} />
+            </ChatBubble>
+          </div>
+        )}
+
+        {/* typing indicator (shown when busy but no streaming text yet) */}
+        {busy && !streamingText && (
           <div style={{ display: 'flex', gap: 9, alignSelf: 'flex-start' }}>
             <Avatar size={22} />
             <TypingIndicator />
@@ -267,7 +372,7 @@ export function ChatScreen({ opening, chips = [], chart, userId, onClose }: Chat
             backdropFilter: 'blur(18px)',
           }}
         >
-          <div style={{ font: `600 17px ${FONT}`, color: '#fff' }}>Unlock Humara Pandit to continue</div>
+          <div style={{ font: `600 17px ${FONT}`, color: '#fff' }}>Need credits to continue</div>
           <div
             style={{
               font: `400 14px ${FONT}`,
@@ -275,7 +380,7 @@ export function ChatScreen({ opening, chips = [], chart, userId, onClose }: Chat
               margin: '6px 0 14px',
             }}
           >
-            You&apos;ve used your 4 free readings.
+            Each chat inference costs 1 credit. Get more credits to keep asking.
           </div>
           <button
             type="button"
@@ -291,7 +396,7 @@ export function ChatScreen({ opening, chips = [], chart, userId, onClose }: Chat
               boxShadow: GLOW_ACTIVE,
             }}
           >
-            Continue — ₹499 for 3 months
+            Buy credits
           </button>
         </div>
       ) : (

@@ -19,15 +19,22 @@ interface Profile {
   place: string;
 }
 
+interface RestoredChat {
+  title: string;
+  messages: { from: 'user' | 'agent'; text: string }[];
+}
+
 export default function HumaraPanditApp() {
   const [screen, setScreen] = useState<Screen>('splash');
   const [profile, setProfile] = useState<Profile | null>(null);
   const [chart, setChart] = useState<ChartResponse | null>(null);
   const [error, setError] = useState('');
   const [userId, setUserId] = useState<string | null>(null);
+  const [restoredChat, setRestoredChat] = useState<RestoredChat | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+
     const ref = new URLSearchParams(window.location.search).get('ref');
     if (ref) {
       try {
@@ -35,6 +42,18 @@ export default function HumaraPanditApp() {
       } catch {
         /* noop */
       }
+    }
+
+    try {
+      const raw = sessionStorage.getItem('restoreChat');
+      if (raw) {
+        const parsed: RestoredChat = JSON.parse(raw);
+        setRestoredChat(parsed);
+        sessionStorage.removeItem('restoreChat');
+        setScreen('chat');
+      }
+    } catch {
+      /* noop */
     }
   }, []);
 
@@ -110,6 +129,7 @@ export default function HumaraPanditApp() {
                 chart={chart}
                 userId={userId}
                 onClose={() => setScreen('splash')}
+                initialMessages={restoredChat?.messages}
               />
             )}
           </AnimatePresence>

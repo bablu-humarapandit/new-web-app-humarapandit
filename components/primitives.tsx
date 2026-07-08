@@ -312,7 +312,7 @@ export function PhoneFrame({ children }: PhoneFrameProps) {
       style={{
         width: 390,
         maxWidth: '100vw',
-        maxHeight: '100vh',
+        maxHeight: '95vh',
         borderRadius: 54,
         padding: 5,
         background: '#000',
